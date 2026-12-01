@@ -3,8 +3,8 @@ from fastapi import APIRouter, Depends
 from src.business.profile import PROFILE
 from src.controllers import workspace
 from src.routes.dependencies import analyst, current_account, reviewer
-from src.schemas.requests import Import, ReviewRequest, RunRequest
-from src.services import audit, datasets, exports, reviews, runs
+from src.schemas.requests import EvidenceMergeRequest, Import, ReviewRequest, RunRequest
+from src.services import audit, datasets, evidence, exports, reviews, runs
 
 router = APIRouter(dependencies=[Depends(current_account)])
 
@@ -22,6 +22,28 @@ def list_datasets():
 @router.post("/datasets")
 def import_dataset(body: Import, account=Depends(analyst)):
     return datasets.ingest(body.name, body.csv, account.email)
+
+
+@router.get("/evidence/batches")
+def list_evidence_batches():
+    return {"batches": evidence.list_batches()}
+
+
+@router.post("/evidence/batches")
+def import_evidence_batch(body: Import, account=Depends(analyst)):
+    view, created = evidence.ingest_batch(body.name, body.csv, account.email)
+    return {**view, "created": created}
+
+
+@router.get("/evidence/batches/{batch_id}")
+def evidence_batch(batch_id: str):
+    return evidence.batch_details(batch_id)
+
+
+@router.post("/evidence/merge")
+def merge_evidence(body: EvidenceMergeRequest):
+    """按内容归并最新批次：乱序无关、同批重投去重、矛盾试片单独列出待查。"""
+    return evidence.merged(body.batch_ids)
 
 
 router.add_api_route("/datasets/{dataset_id}", workspace.dataset_details, methods=["GET"])

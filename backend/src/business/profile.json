@@ -7,8 +7,8 @@
   "upstream": "接收同种软垫材料下的防滑试片停滑压强、背衬档、试样厚度、载荷和展框压痕限值。",
   "downstream": "接样组领取压机的三段加载力和停机检查提示，补片工位领取超范围或超过压痕限值的样框。",
   "labels": {"datasets":"停滑试片批","runs":"预压计算单","results":"样框压强建议","handoff":"台架加载表","input":"试片 CSV","action":"样框预压"},
-  "algorithm": "累计有序阈值编码与岭回归",
-  "method": "背衬四级按裸背、薄衬、中衬、厚衬排序，以是否达到薄衬、中衬、厚衬三个累计标记表示。与试片载荷和厚度共同标准化输入 α=0.25 岭回归。留出与相同连续字段加等间距整数档位的基线比较。安全预留加至停滑预测值后向上取 0.1 kPa，核对压痕限值，并将合格预计压强乘以垫片总面积换成牛顿。",
+  "algorithm": "累计有序阈值编码与岭回归（补测证据去重加权）",
+  "method": "背衬四级按裸背、薄衬、中衬、厚衬排序，以是否达到薄衬、中衬、厚衬三个累计标记表示。补测记录按批乱序归并：压痕限值仍滑的停机压强作为严格下限、已停滑采用实测值，各次记录支持的压强范围取交集，矛盾试片单独待查；按试片去重后以覆盖批次数加权，与载荷、厚度共同标准化输入 α=0.25 岭回归。留出与相同连续字段加等间距整数档位的基线比较。点估计加预留后向上取 0.1 kPa，并按训练加权残差 80% 置信带核对压痕限值：上沿落在限值内才排台架，限值内拿不准能否停滑的转补测，合格预计压强乘以垫片总面积换成牛顿。",
   "seed_name": "帛页_织物样框试片_2026-11-29.csv",
   "scenario": ["08:20 台架工导出帛页_织物样框试片_2026-11-29.csv。","08:27 接样员核对 104 条训练、32 条留出与 5 个待压件。","08:36 分析员输入 0.8 kPa 预留后提交计算。","08:44 核对中衬停滑压力和两种编码的留出 MAE。","08:52 密绒边样改衬，双层覆样排补片。","09:00 签发蓝经标样预压，按 50%、75%、100% 三级逐档加载。"],
   "columns": [
@@ -21,15 +21,37 @@
     {"key":"surface_limit_kpa","label":"允许压强（kPa）","type":"number","min":1,"max":30},
     {"key":"pad_area_cm2","label":"单垫接触面积（cm²）","type":"number","min":0.1,"max":20},
     {"key":"pad_count","label":"垫片数量","type":"number","min":2,"max":12},
-    {"key":"slip_stop_kpa","label":"试片停滑压强（kPa）","type":"number","min":0.1,"max":30,"optional":true}
+    {"key":"slip_stop_kpa","label":"试片停滑压强（kPa）","type":"number","min":0.1,"max":30,"optional":true},
+    {"key":"record_type","label":"记录类型","type":"text","choices":["实测停滑","压痕限值仍滑"],"optional":true},
+    {"key":"batch_no","label":"补测批次号","type":"text","optional":true}
+  ],
+  "evidence_columns": [
+    {"key":"sample_id","label":"试片编号","type":"text"},
+    {"key":"split","label":"用途","type":"text","choices":["训练","留出"]},
+    {"key":"frame","label":"展框标样","type":"text"},
+    {"key":"backing_grade","label":"背衬等级","type":"text","choices":["裸背","薄衬","中衬","厚衬"]},
+    {"key":"coupon_load_g","label":"挂样载荷（g）","type":"number","min":1,"max":500},
+    {"key":"fabric_mm","label":"织物与背衬实测厚度（mm）","type":"number","min":0.1,"max":8},
+    {"key":"surface_limit_kpa","label":"压痕限值（kPa）","type":"number","min":1,"max":30},
+    {"key":"pad_area_cm2","label":"单垫接触面积（cm²）","type":"number","min":0.1,"max":20},
+    {"key":"pad_count","label":"垫片数量","type":"number","min":2,"max":12},
+    {"key":"slip_stop_kpa","label":"实测停滑压强或限值仍滑停机压强（kPa）","type":"number","min":0.1,"max":30},
+    {"key":"record_type","label":"记录类型","type":"text","choices":["实测停滑","压痕限值仍滑"]},
+    {"key":"batch_no","label":"补测批次号","type":"text"}
   ],
   "parameter": {"key":"reserve_kpa","label":"预留压强（kPa）","default":0.8,"min":0.1,"max":3,"step":0.1,"description":"加在估算停滑压强上的样框预压余量。"},
   "result_columns": [
     {"key":"sample_id","label":"样框编号"},{"key":"frame","label":"标样"},{"key":"backing_grade","label":"背衬档"},
     {"key":"load_g","label":"挂样载荷（g）"},{"key":"surface_limit_kpa","label":"压痕限值（kPa）"},
-    {"key":"stop_prediction_kpa","label":"估算停滑压强（kPa）"},{"key":"proposed_kpa","label":"建议预压（kPa）"},
+    {"key":"stop_prediction_kpa","label":"估算停滑压强（kPa）"},
+    {"key":"confidence_band_low_kpa","label":"停滑置信带下沿（kPa）"},
+    {"key":"confidence_band_high_kpa","label":"停滑置信带上沿（kPa）"},
+    {"key":"proposed_kpa","label":"建议预压（kPa）"},
+    {"key":"prepress_band_low_kpa","label":"预压置信带下沿（kPa）"},
+    {"key":"prepress_band_high_kpa","label":"预压置信带上沿（kPa）"},
     {"key":"pad_count","label":"垫片数"},{"key":"total_pad_area_cm2","label":"垫面总面积（cm²）"},
-    {"key":"trial_force_n","label":"台架总加载力（N）"},{"key":"decision","label":"分流"},{"key":"reason","label":"依据"}
+    {"key":"trial_force_n","label":"台架总加载力（N）"},{"key":"decision","label":"分流"},{"key":"reason","label":"依据"},
+    {"key":"evidence_basis","label":"分流证据说明"}
   ],
   "chart": {"key":"surface_limit_kpa","label":"压痕限值（kPa）"},
   "verification": {
@@ -37,10 +59,11 @@
     "assertions":[
       {"sample_id":"BY-P01","key":"decision","value":"安排样框预压"},
       {"sample_id":"BY-P01","key":"trial_force_n","min":3.8,"max":4.5},
-      {"sample_id":"BY-P02","key":"decision","value":"换背衬或扩大垫面"},
+      {"sample_id":"BY-P02","key":"decision","in":["转补测","换背衬或扩大垫面"]},
       {"sample_id":"BY-P02","key":"trial_force_n","value":null},
-      {"sample_id":"BY-P03","key":"reason","value":"织物厚度超历史范围"},
-      {"sample_id":"BY-P04","key":"decision","value":"安排样框预压"}
+      {"sample_id":"BY-P03","key":"decision","value":"补做试片"},
+      {"sample_id":"BY-P04","key":"decision","value":"安排样框预压"},
+      {"sample_id":"BY-P05","key":"decision","in":["转补测","安排样框预压"]}
     ]
   }
 }

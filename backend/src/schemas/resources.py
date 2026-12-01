@@ -37,3 +37,41 @@ def review_view(review):
 
 def audit_view(event):
     return {"actor": event.actor, "action": event.action, "subject": event.subject, "created_at": utc(event.created_at)}
+
+
+def evidence_batch_view(batch, include_rows=False):
+    item = {
+        "id": batch.id, "batch_no": batch.batch_no, "checksum": batch.checksum,
+        "record_count": len(batch.rows), "author": batch.author, "created_at": utc(batch.created_at),
+    }
+    if include_rows:
+        item["rows"] = batch.rows
+    return item
+
+
+def evidence_merge_view(batches, evidence, conflicts):
+    return {
+        "batch_ids": [batch.id for batch in batches],
+        "batch_count": len(batches),
+        "record_count": sum(len(batch.rows) for batch in batches),
+        "coupon_count": len(evidence),
+        "floor_coupon_count": sum(1 for entry in evidence.values() if entry["status"] == "floor"),
+        "conflict_count": len(conflicts),
+        "conflicts": conflicts,
+        "evidence": [
+            {
+                "sample_id": entry["sample_id"],
+                "status": entry["status"],
+                "status_label": entry["status_label"],
+                "target_kpa": entry["target_kpa"],
+                "observed_kpa": entry["observed_kpa"],
+                "floor_kpa": entry["floor_kpa"],
+                "supported_range_kpa": entry["supported_range_kpa"],
+                "batches": entry["batches"],
+                "weight": entry["weight"],
+                "record_count": entry["record_count"],
+                "row": entry["row"],
+            }
+            for entry in sorted(evidence.values(), key=lambda item: item["sample_id"])
+        ],
+    }
